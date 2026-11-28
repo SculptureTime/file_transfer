@@ -2319,6 +2319,67 @@
 
         wrap.appendChild(pager)
 
+        const playback = document.createElement('div')
+        playback.className = 'toolbar'
+        const playBtn = document.createElement('button')
+        playBtn.type = 'button'
+        playBtn.className = 'btn btn-secondary'
+        playBtn.textContent = '自动播放'
+        const intervalInput = document.createElement('input')
+        intervalInput.type = 'number'
+        intervalInput.min = '100'
+        intervalInput.max = '60000'
+        intervalInput.step = '100'
+        intervalInput.value = '1000'
+        intervalInput.setAttribute('aria-label', '每页停留毫秒')
+        intervalInput.className = 'qr-gallery-page-input'
+        const loopInput = document.createElement('input')
+        loopInput.type = 'checkbox'
+        loopInput.checked = true
+        const loopLabel = document.createElement('label')
+        loopLabel.append(loopInput, ' 循环播放')
+        playback.append(playBtn, ' 每页(ms) ', intervalInput, loopLabel)
+        wrap.appendChild(playback)
+        let playTimer = null
+        let playGeneration = 0
+        function stopPlayback() {
+          playGeneration++
+          clearTimeout(playTimer)
+          playTimer = null
+          playBtn.textContent = '自动播放'
+          intervalInput.disabled = false
+          gridSizeInput.disabled = false
+        }
+        async function schedulePlayback(generation) {
+          try { await Promise.all(Array.from(gallery.querySelectorAll('img')).map(img => img.decode ? img.decode() : Promise.resolve())) }
+          catch (_) { if (generation === playGeneration) stopPlayback(); return }
+          if (generation !== playGeneration || !wrap.isConnected) return
+          const delay = Math.max(100, Math.min(60000, Number(intervalInput.value) || 1000))
+          playTimer = setTimeout(() => {
+            if (!wrap.isConnected || !wrap.getClientRects().length || generation !== playGeneration) {
+              stopPlayback()
+              return
+            }
+            if (page >= getTotalPages()) {
+              if (!loopInput.checked) { stopPlayback(); return }
+              page = 1
+            } else page++
+            renderPage()
+            schedulePlayback(generation)
+          }, delay)
+        }
+        playBtn.addEventListener('click', () => {
+          if (playBtn.textContent === '暂停播放') { stopPlayback(); return }
+          playBtn.textContent = '暂停播放'
+          intervalInput.disabled = true
+          gridSizeInput.disabled = true
+          schedulePlayback(++playGeneration)
+        })
+        for (const control of [prevBtn, nextBtn, jumpBtn, pageInput, gridSizeInput]) {
+          control.addEventListener('click', stopPlayback, true)
+          control.addEventListener('keydown', stopPlayback, true)
+        }
+
         function getItemsPerPage() {
           return gridSize * gridSize
         }
